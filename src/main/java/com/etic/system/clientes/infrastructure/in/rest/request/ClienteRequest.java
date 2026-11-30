@@ -8,11 +8,9 @@ public record ClienteRequest(
 	@Size(max = 300)
 	String businessName,
 
-	@NotBlank
 	@Size(max = 300)
 	String commercialName,
 
-	@NotBlank
 	@Size(max = 50)
 	String rfc
 ) {

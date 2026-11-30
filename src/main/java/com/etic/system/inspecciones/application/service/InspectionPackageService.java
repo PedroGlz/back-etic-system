@@ -12,6 +12,10 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,7 +35,9 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -49,6 +55,7 @@ import java.util.zip.ZipOutputStream;
 
 @Service
 public class InspectionPackageService {
+	private static final String VISUAL_INSPECTION_TYPE_ID = "0D32B333-76C3-11D3-82BF-00104BC75DC2";
 
 	private static final Set<String> ALLOWED_IMPORT_PATHS = Set.of(
 		"inspection/inspecciones.json",
@@ -364,42 +371,61 @@ public class InspectionPackageService {
 		Path reportPath = exportsDirectory.resolve(fileName).normalize();
 		validateInsideExports(reportPath);
 
-		List<Map<String, Object>> rows;
-		if (tableExists("problemas")) {
-			rows = jdbcTemplate.queryForList(
-				"SELECT * FROM problemas WHERE Id_Inspeccion = ? ORDER BY Numero_Problema",
-				inspectionId
-			);
-		} else {
-			rows = jdbcTemplate.queryForList(
-				"SELECT Id_Inspeccion_Det, Id_Ubicacion, Id_Status_Inspeccion_Det, Notas_Inspeccion, Fecha_Creacion " +
-					"FROM inspecciones_det WHERE Id_Inspeccion = ? ORDER BY Fecha_Creacion",
-				inspectionId
-			);
-		}
-
-		rows = resolveProblemReportReferences(rows);
-		List<String> headers = rows.isEmpty() ? List.of("inspeccion", "cliente", "sitio", "fecha_inicio", "fecha_fin")
-			: new ArrayList<>(rows.getFirst().keySet());
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+			SELECT p.Id_Tipo_Inspeccion, p.Numero_Problema, ti.Tipo_Inspeccion,
+			       p.Ruta, s.Severidad, p.Problem_Temperature, p.Reference_Temperature,
+			       p.Estatus_Problema, p.Es_Cronico, p.Fecha_Creacion,
+			       p.Component_Comment, p.Ir_File
+			FROM problemas p
+			LEFT JOIN tipo_inspecciones ti ON ti.Id_Tipo_Inspeccion = p.Id_Tipo_Inspeccion
+			LEFT JOIN severidades s ON s.Id_Severidad = p.Id_Severidad
+			WHERE p.Id_Inspeccion = ? AND p.Estatus = 'Activo'
+			ORDER BY p.Id_Tipo_Inspeccion, p.Numero_Problema
+			""", inspectionId);
 
 		Path templatePath = reportTemplateService.filesForExport().stream()
-			.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).matches("lista_problemas.*\\.xlsx"))
+			.filter(path -> path.getFileName().toString().equalsIgnoreCase("LISTA_PROBLEMAS.xlsx"))
 			.findFirst()
 			.orElseThrow(() -> new BusinessValidationException("No se encontró la plantilla lista_problemas.xlsx en plantillas de reportes"));
 
 		try (InputStream templateInputStream = Files.newInputStream(templatePath);
-			 Workbook workbook = WorkbookFactory.create(templateInputStream)) {
-			Sheet sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : workbook.createSheet("Lista de problemas");
-			Map<String, String> replacements = Map.of(
-				"{{no_inspeccion}}", Objects.toString(inspection.get("No_Inspeccion"), ""),
-				"{{cliente}}", Objects.toString(inspection.get("Razon_Social"), ""),
-				"{{sitio}}", Objects.toString(inspection.get("Sitio"), ""),
-				"{{fecha_inicio}}", Objects.toString(startDate, ""),
-				"{{fecha_fin}}", Objects.toString(endDate, "")
-			);
-			replacePlaceholders(workbook, replacements);
-			int startRow = findProblemsMarkerRow(sheet);
-			writeProblemsTable(sheet, startRow, headers, rows);
+			 XSSFWorkbook workbook = (XSSFWorkbook) WorkbookFactory.create(templateInputStream)) {
+			Sheet sheet = workbook.getSheetAt(0);
+			XSSFCellStyle imageColumnStyle = (XSSFCellStyle) sheet.getColumnStyle(12);
+			XSSFCellStyle visualImageStyle = workbook.createCellStyle();
+			visualImageStyle.cloneStyleFrom(imageColumnStyle);
+			var baseFont = workbook.getFontAt(imageColumnStyle.getFontIndex());
+			var whiteFont = workbook.createFont();
+			whiteFont.getCTFont().set(baseFont.getCTFont());
+			whiteFont.setColor(new XSSFColor(new byte[]{(byte) 0xFF, (byte) 0xFF, (byte) 0xFF}, new DefaultIndexedColorMap()));
+			visualImageStyle.setFont(whiteFont);
+
+			String inspectionNumber = Objects.toString(inspection.get("No_Inspeccion"), "");
+			String clientName = Objects.toString(inspection.get("Razon_Social"), "");
+			String originalSiteName = Objects.toString(inspection.get("Sitio"), "");
+			setCellValue(sheet, 3, 11, "Cliente: " + clientName + " / " + originalSiteName);
+			setCellValue(sheet, 4, 11, "Fecha Servicio: " + formatServiceDate(startDate, endDate));
+
+			int rowNumber = 8;
+			for (Map<String, Object> problem : rows) {
+				setCellValue(sheet, rowNumber, 0, inspectionNumber);
+				setCellValue(sheet, rowNumber, 1, formatValue(problem.get("Numero_Problema")));
+				setCellValue(sheet, rowNumber, 2, originalSiteName);
+				setCellValue(sheet, rowNumber, 3, formatValue(problem.get("Tipo_Inspeccion")));
+				setCellValue(sheet, rowNumber, 4, formatValue(problem.get("Ruta")));
+				setCellValue(sheet, rowNumber, 5, formatValue(problem.get("Severidad")));
+				setCellValue(sheet, rowNumber, 6, formatValue(problem.get("Problem_Temperature")));
+				setCellValue(sheet, rowNumber, 7, formatValue(problem.get("Reference_Temperature")));
+				setCellValue(sheet, rowNumber, 8, formatValue(problem.get("Estatus_Problema")));
+				setCellValue(sheet, rowNumber, 9, formatValue(problem.get("Es_Cronico")));
+				setCellValue(sheet, rowNumber, 10, formatReportDate(problem.get("Fecha_Creacion")));
+				setCellValue(sheet, rowNumber, 11, formatValue(problem.get("Component_Comment")));
+				Cell imageCell = getOrCreateRow(sheet, rowNumber).getCell(12);
+				if (imageCell == null) imageCell = getOrCreateRow(sheet, rowNumber).createCell(12);
+				imageCell.setCellStyle(VISUAL_INSPECTION_TYPE_ID.equalsIgnoreCase(formatValue(problem.get("Id_Tipo_Inspeccion"))) ? visualImageStyle : imageColumnStyle);
+				imageCell.setCellValue(formatValue(problem.get("Ir_File")));
+				rowNumber++;
+			}
 			try (var outputStream = Files.newOutputStream(reportPath)) {
 				workbook.write(outputStream);
 			}
@@ -407,6 +433,33 @@ public class InspectionPackageService {
 			throw new BusinessValidationException("No fue posible generar el reporte de problemas");
 		}
 		return new FileSystemResource(reportPath);
+	}
+
+	private void setCellValue(Sheet sheet, int rowIndex, int columnIndex, String value) {
+		Row row = getOrCreateRow(sheet, rowIndex);
+		Cell cell = row.getCell(columnIndex);
+		if (cell == null) cell = row.createCell(columnIndex);
+		cell.setCellValue(value);
+	}
+
+	private String formatReportDate(Object value) {
+		if (value == null) return "";
+		String date = value.toString();
+		if (date.length() >= 10) date = date.substring(0, 10);
+		try { return LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
+		catch (RuntimeException ignored) { return date; }
+	}
+
+	private String formatServiceDate(String startValue, String endValue) {
+		try {
+			LocalDate start = LocalDate.parse(startValue.substring(0, 10));
+			LocalDate end = LocalDate.parse(endValue.substring(0, 10));
+			String[] months = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+			if (start.equals(end)) return start.getDayOfMonth() + " de " + months[start.getMonthValue() - 1] + " del " + start.getYear();
+			return "Del " + start.getDayOfMonth() + " de " + months[start.getMonthValue() - 1] + " al " + end.getDayOfMonth() + " de " + months[end.getMonthValue() - 1] + " del " + end.getYear();
+		} catch (RuntimeException ignored) {
+			return startValue == null || startValue.isBlank() ? Objects.toString(endValue, "") : startValue;
+		}
 	}
 
 	private void replacePlaceholders(Workbook workbook, Map<String, String> replacements) {

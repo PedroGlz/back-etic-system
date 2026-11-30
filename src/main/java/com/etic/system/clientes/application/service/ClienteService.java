@@ -59,7 +59,7 @@ public class ClienteService {
 	}
 
 	private void validate(ClienteRequest request, String currentId) {
-		if (persistencePort.existsByRfc(request.rfc(), currentId)) {
+		if (request.rfc() != null && !request.rfc().isBlank() && persistencePort.existsByRfc(request.rfc(), currentId)) {
 			throw new BusinessValidationException("Ya existe un cliente con ese RFC");
 		}
 	}

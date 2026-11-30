@@ -102,8 +102,12 @@ public class MySqlClientePersistenceAdapter implements ClientePersistencePort {
 	private MapSqlParameterSource params(Cliente cliente) {
 		return new MapSqlParameterSource()
 			.addValue("businessName", cliente.businessName())
-			.addValue("commercialName", cliente.commercialName())
-			.addValue("rfc", cliente.rfc());
+			.addValue("commercialName", blankToNull(cliente.commercialName()))
+			.addValue("rfc", blankToNull(cliente.rfc()));
+	}
+
+	private String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.trim();
 	}
 
 	private Cliente mapCliente(ResultSet rs, int rowNum) throws SQLException {

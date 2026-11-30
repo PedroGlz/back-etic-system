@@ -7,7 +7,7 @@ import java.util.List;
 
 public record SitioRequest(
 	@NotBlank String clientId,
-	String siteGroupId,
+	@NotBlank String siteGroupId,
 	@NotBlank @Size(max = 300) String name,
 	@Size(max = 1000) String description,
 	@Size(max = 500) String address,

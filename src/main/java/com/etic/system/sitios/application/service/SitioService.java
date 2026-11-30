@@ -109,6 +109,12 @@ public class SitioService {
 	}
 
 	private void validate(SitioRequest request) {
+		if (request.clientId() == null || request.clientId().isBlank()) {
+			throw new BusinessValidationException("El cliente es obligatorio");
+		}
+		if (request.siteGroupId() == null || request.siteGroupId().isBlank()) {
+			throw new BusinessValidationException("El grupo de sitios es obligatorio");
+		}
 		Integer clientCount = jdbc.queryForObject(
 			"SELECT COUNT(*) FROM clientes WHERE Id_Cliente = :clientId AND Estatus = :status",
 			Map.of("clientId", request.clientId(), "status", ACTIVE),
@@ -116,10 +122,6 @@ public class SitioService {
 		);
 		if (clientCount == null || clientCount == 0) {
 			throw new BusinessValidationException("El cliente seleccionado no existe o no está activo");
-		}
-
-		if (request.siteGroupId() == null || request.siteGroupId().isBlank()) {
-			return;
 		}
 
 		Integer groupCount = jdbc.queryForObject(

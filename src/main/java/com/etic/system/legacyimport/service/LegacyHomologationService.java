@@ -275,7 +275,7 @@ public class LegacyHomologationService {
 	private void add(Set<String> values,String value){if(value!=null)values.add(value);}
 	private String required(String value,String message){if(value==null||value.isBlank())throw new BusinessValidationException(message);return value.trim();}
 	private String first(String... values){for(String value:values)if(value!=null&&!value.isBlank())return value;return null;}
-	private String text(Map<String,Object> row,String field){if(row==null)return null;Object value=row.entrySet().stream().filter(entry->entry.getKey().equalsIgnoreCase(field)).map(Map.Entry::getValue).findFirst().orElse(null);return value==null||value.toString().isBlank()?null:value.toString().trim();}
+	private String text(Map<String,Object> row,String field){if(row==null)return null;Object value=row.entrySet().stream().filter(entry->entry.getKey().equalsIgnoreCase(field)).findFirst().map(Map.Entry::getValue).orElse(null);return value==null||value.toString().isBlank()?null:value.toString().trim();}
 	private boolean same(String left,String right){return left!=null&&right!=null&&left.equalsIgnoreCase(right);}
 	private String key(String value){return value.toLowerCase(Locale.ROOT);}
 	private boolean booleanValue(Object value){return value instanceof Boolean bool?bool:value!=null&&(value.toString().equals("1")||value.toString().equalsIgnoreCase("true"));}
