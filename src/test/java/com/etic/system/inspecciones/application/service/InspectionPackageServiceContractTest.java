@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
@@ -25,7 +24,7 @@ import static org.mockito.Mockito.*;
 class InspectionPackageServiceContractTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final InspectionPackageService service = new InspectionPackageService(
-        jdbc, null, "ETIC_PDM", null, new ObjectMapper(), null, new StorageProperties());
+        jdbc, null, new ObjectMapper(), null, new StorageProperties());
 
     private Object meta(List<String> columns) throws Exception {
         var type = Class.forName(InspectionPackageService.class.getName() + "$TableMeta");
@@ -118,12 +117,11 @@ class InspectionPackageServiceContractTest {
     @Test
     void exportedZipPreservesContractAndChecksumsWithZeroDatesAsNull(@TempDir Path temporary) throws Exception {
         JdbcTemplate exportJdbc=mock(JdbcTemplate.class);
-        NamedParameterJdbcTemplate licensingJdbc=mock(NamedParameterJdbcTemplate.class);
         var templates=mock(com.etic.system.reportes.plantillas.application.ReportTemplateService.class);
         StorageProperties storage=new StorageProperties();
         storage.setPath(temporary.toString());
         InspectionPackageService exportService=new InspectionPackageService(
-            exportJdbc,licensingJdbc,"ETIC_PDM",null,new ObjectMapper(),templates,storage);
+            exportJdbc,null,new ObjectMapper(),templates,storage);
 
         when(exportJdbc.queryForObject(anyString(),eq(Integer.class),anyString())).thenAnswer(invocation ->
             List.of("export_table_scope","catalogo","inspecciones","sitios","clientes","grupos_sitios","problemas")
@@ -161,8 +159,6 @@ class InspectionPackageServiceContractTest {
             if(sql.contains("FROM `catalogo`"))return List.of(Map.of("Id_Catalogo","catalog"));
             return List.of();
         });
-        when(licensingJdbc.queryForList(anyString(),any(Map.class))).thenReturn(List.of(Map.of(
-            "Id_Usuario","user","Usuario","tester","Nombre","Tester","Password","$2a$10$12345678901234567890123456789012345678901234567890123")));
         when(templates.filesForExport()).thenReturn(List.of());
 
         var exported=exportService.exportInspection("inspection","site","test-zero-dates.zip");
@@ -174,6 +170,9 @@ class InspectionPackageServiceContractTest {
         Map<?,?> problem=(Map<?,?>)((List<?>)problems.get("rows")).getFirst();
 
         assertEquals("inspection_export",manifest.get("package_type"));
+        assertFalse(entries.containsKey("globals/usuarios.json"));
+        assertFalse(((List<?>)manifest.get("files")).contains("globals/usuarios.json"));
+        assertFalse(checksums.containsKey("globals/usuarios.json"));
         assertEquals(1,problems.get("row_count"));
         assertEquals(List.of("Id_Problema","Id_Sitio","Photo_File_Date","Ir_File_Date","Modificado_En"),problem.keySet().stream().toList());
         assertEquals("PROBLEM-ZERO",problem.get("Id_Problema"));
@@ -366,7 +365,7 @@ class InspectionPackageServiceContractTest {
                 });
                 return statement;
             });
-            service = new InspectionPackageService(jdbc, null, "ETIC_PDM", client, mapper, null, new StorageProperties());
+            service = new InspectionPackageService(jdbc, client, mapper, null, new StorageProperties());
         }
 
         String pk(String table) { return table.equals("datos_reporte") ? "Id_Datos_Reporte" : "Id_Ubicacion"; }
