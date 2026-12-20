@@ -50,7 +50,7 @@ public class LegacyJsonStreamParser {
 					}
 					metadataPresent = true;
 					parser.skipChildren();
-				} else if (LegacyJsonContract.REQUIRED_DATASETS.contains(field)) {
+				} else if (LegacyJsonContract.ALLOWED_DATASETS.contains(field)) {
 					seenDatasets.add(field);
 					readDataset(parser, valueToken, field, accumulator);
 				} else {

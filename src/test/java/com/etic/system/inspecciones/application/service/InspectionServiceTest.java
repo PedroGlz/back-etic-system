@@ -6,6 +6,8 @@ import com.etic.system.inspecciones.domain.model.InspectionLocation;
 import com.etic.system.inspecciones.domain.model.InspectionSession;
 import com.etic.system.inspecciones.domain.model.InspectionStatusIds;
 import com.etic.system.inspecciones.domain.model.InspectionSummary;
+import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentService;
+import com.etic.system.userdirectory.application.UserDirectoryPort;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -14,19 +16,21 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
 
 class InspectionServiceTest {
 
 	@Test
 	void shouldAllowCreateWithNullStartDate() {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 		UpsertInspectionCommand command = new UpsertInspectionCommand(
 			"client-1",
 			"group-1",
 			"site-1",
 			null,
 			"C",
+			null,
 			null,
 			null
 		);
@@ -40,7 +44,7 @@ class InspectionServiceTest {
 	@Test
 	void shouldAllowCreateWithValidStartDate() {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 		LocalDateTime startDate = LocalDateTime.of(2026, 6, 28, 10, 15);
 		UpsertInspectionCommand command = new UpsertInspectionCommand(
 			"client-1",
@@ -49,6 +53,7 @@ class InspectionServiceTest {
 			null,
 			"C",
 			startDate,
+			null,
 			null
 		);
 
@@ -62,13 +67,14 @@ class InspectionServiceTest {
 	void shouldCreateWithoutDetailsWhenSiteHasNoActiveLocations() {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
 		persistencePort.activeLocations = List.of();
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 		UpsertInspectionCommand command = new UpsertInspectionCommand(
 			"client-1",
 			"group-1",
 			"site-1",
 			null,
 			"C",
+			null,
 			null,
 			null
 		);
@@ -82,13 +88,14 @@ class InspectionServiceTest {
 	@Test
 	void shouldCreateDetailsWhenSiteHasActiveLocations() {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 		UpsertInspectionCommand command = new UpsertInspectionCommand(
 			"client-1",
 			"group-1",
 			"site-1",
 			null,
 			"C",
+			null,
 			null,
 			null
 		);
@@ -103,7 +110,7 @@ class InspectionServiceTest {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
 		persistencePort.maxInspectionNumber = 80;
 		persistencePort.maxInspectionNumberBySite = 45;
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 
 		service.create(commandForSite("site-1"), "user-1");
 
@@ -117,7 +124,7 @@ class InspectionServiceTest {
 		StubInspectionPersistencePort persistencePort = new StubInspectionPersistencePort();
 		persistencePort.maxInspectionNumber = 80;
 		persistencePort.maxInspectionNumberBySite = null;
-		InspectionService service = new InspectionService(persistencePort);
+		InspectionService service = service(persistencePort);
 
 		service.create(commandForSite("site-without-history"), "user-1");
 
@@ -127,7 +134,11 @@ class InspectionServiceTest {
 	}
 
 	private static UpsertInspectionCommand commandForSite(String siteId) {
-		return new UpsertInspectionCommand("client-1", "group-1", siteId, null, "C", null, null);
+		return new UpsertInspectionCommand("client-1", "group-1", siteId, null, "C", null, null, null);
+	}
+
+	private static InspectionService service(InspectionPersistencePort persistence) {
+		return new InspectionService(persistence, mock(InspectionUserAssignmentService.class), mock(UserDirectoryPort.class));
 	}
 
 	private static final class StubInspectionPersistencePort implements InspectionPersistencePort {
@@ -248,7 +259,8 @@ class InspectionServiceTest {
 				true,
 				true,
 				true,
-				true
+				true,
+				List.of()
 			);
 		}
 	}

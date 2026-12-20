@@ -77,7 +77,7 @@ public class LegacySqlScriptParser {
 	private Map<String, BufferedWriter> openWriters(Path directory) throws IOException {
 		Map<String, BufferedWriter> writers = new LinkedHashMap<>();
 		try {
-			for (String dataset : LegacyJsonContract.REQUIRED_DATASETS) {
+			for (String dataset : LegacyJsonContract.ALLOWED_DATASETS) {
 				writers.put(dataset, Files.newBufferedWriter(directory.resolve(dataset + ".ndjson"), StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING));
 			}
@@ -216,6 +216,7 @@ public class LegacySqlScriptParser {
 		values.put("probleminspections", "problemInspections"); values.put("pieprobleminspections", "pieProblemInspections"); values.put("problemphotos", "problemPhotos");
 		values.put("problemseverity", "problemSeverity"); values.put("prioritystati", "priorityStatus"); values.put("faults", "faults"); values.put("faulttypes", "faultTypes");
 		values.put("rootcause", "rootCauses"); values.put("piephases", "piePhases"); values.put("pieenvironment", "pieEnvironments");
+		values.put("ccusers", "ccUsers");
 		return Map.copyOf(values);
 	}
 

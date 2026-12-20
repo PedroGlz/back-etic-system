@@ -7,6 +7,7 @@ import com.etic.system.inspecciones.application.service.InspectionService;
 import com.etic.system.inspecciones.domain.model.InspectionSession;
 import com.etic.system.inspecciones.domain.model.InspectionSummary;
 import com.etic.system.shared.infrastructure.jackson.NullableLocalDateTimeDeserializer;
+import com.etic.system.userdirectory.application.UserDirectoryPort;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.servlet.http.HttpSession;
@@ -39,14 +40,20 @@ public class InspectionController {
 
 	private final InspectionService inspectionService;
 	private final InspectionPackageService inspectionPackageService;
+	private final UserDirectoryPort userDirectory;
 
 	public InspectionController(
 		InspectionService inspectionService,
-		InspectionPackageService inspectionPackageService
+		InspectionPackageService inspectionPackageService,
+		UserDirectoryPort userDirectory
 	) {
 		this.inspectionService = inspectionService;
 		this.inspectionPackageService = inspectionPackageService;
+		this.userDirectory=userDirectory;
 	}
+
+	@GetMapping("/usuarios-asignables")
+	public UserDirectoryPort.UserPage assignableUsers(@RequestParam(defaultValue="")String search,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="25")int size){return userDirectory.findAssignable(search,page,size);}
 
 	@GetMapping
 	public List<InspectionSummary> findAll() {
@@ -177,10 +184,11 @@ public class InspectionController {
 		LocalDateTime startDate,
 		@JsonAlias({"enddate", "end_date", "fechaFin", "fecha_fin", "Fecha_Fin"})
 		@JsonDeserialize(using = NullableLocalDateTimeDeserializer.class)
-		LocalDateTime endDate
+		LocalDateTime endDate,
+		List<String> assignedUserIds
 	) {
 		UpsertInspectionCommand toCommand() {
-			return new UpsertInspectionCommand(clientId, siteGroupId, siteId, statusId, temperatureUnit, startDate, endDate);
+			return new UpsertInspectionCommand(clientId, siteGroupId, siteId, statusId, temperatureUnit, startDate, endDate, assignedUserIds);
 		}
 	}
 

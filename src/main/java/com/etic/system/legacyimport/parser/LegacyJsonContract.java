@@ -15,6 +15,8 @@ public final class LegacyJsonContract {
 		"problemSeverity", "priorityStatus", "faults", "faultTypes", "rootCauses",
 		"piePhases", "pieEnvironments"
 	);
+	public static final Set<String> OPTIONAL_DATASETS = Set.of("ccUsers");
+	public static final Set<String> ALLOWED_DATASETS = allowedDatasets();
 
 	public static final Map<String, String> ID_FIELDS = idFields();
 
@@ -34,6 +36,7 @@ public final class LegacyJsonContract {
 		fields.put("inspectionDetailStatuses", "InspectionDetailStatusID");
 		fields.put("inspections", "InspectionID");
 		fields.put("inspectionDetails", "InspectionDetailID");
+		fields.put("ccUsers", "SYSUserID");
 		fields.put("locations", "LocationID");
 		fields.put("locationBaselines", "BaselineID");
 		fields.put("locationBaselinePhotos", "BaselinePhotoID");
@@ -50,4 +53,5 @@ public final class LegacyJsonContract {
 		fields.put("pieEnvironments", "PIEEnvironmentID");
 		return Map.copyOf(fields);
 	}
+	private static Set<String> allowedDatasets(){java.util.Set<String> values=new java.util.LinkedHashSet<>(REQUIRED_DATASETS);values.addAll(OPTIONAL_DATASETS);return Set.copyOf(values);}
 }

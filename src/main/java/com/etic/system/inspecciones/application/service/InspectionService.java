@@ -7,6 +7,9 @@ import com.etic.system.inspecciones.domain.model.InspectionLocation;
 import com.etic.system.inspecciones.domain.model.InspectionSession;
 import com.etic.system.inspecciones.domain.model.InspectionStatusIds;
 import com.etic.system.inspecciones.domain.model.InspectionSummary;
+import com.etic.system.inspecciones.domain.model.AssignedInspectionUser;
+import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentService;
+import com.etic.system.userdirectory.application.UserDirectoryPort;
 import com.etic.system.shared.domain.exception.BusinessValidationException;
 import com.etic.system.shared.domain.exception.ResourceNotFoundException;
 import jakarta.servlet.http.HttpSession;
@@ -24,17 +27,20 @@ public class InspectionService {
 	private static final String SESSION_KEY = "selectedInspection";
 
 	private final InspectionPersistencePort persistencePort;
+	private final InspectionUserAssignmentService assignments;
+	private final UserDirectoryPort userDirectory;
 
-	public InspectionService(InspectionPersistencePort persistencePort) {
+	public InspectionService(InspectionPersistencePort persistencePort,InspectionUserAssignmentService assignments,UserDirectoryPort userDirectory) {
 		this.persistencePort = persistencePort;
+		this.assignments=assignments;this.userDirectory=userDirectory;
 	}
 
 	public List<InspectionSummary> findAll() {
-		return persistencePort.findAll();
+		return enrich(persistencePort.findAll());
 	}
 
 	public InspectionSummary findById(String inspectionId) {
-		return persistencePort.findById(inspectionId)
+		return enrich(persistencePort.findById(inspectionId).stream().toList()).stream().findFirst()
 			.orElseThrow(() -> new ResourceNotFoundException("No se encontró la inspección solicitada"));
 	}
 
@@ -62,6 +68,7 @@ public class InspectionService {
 	@Transactional
 	public InspectionSummary create(UpsertInspectionCommand command, String userId) {
 		validateRequiredFields(command, false);
+		List<String> assignedUsers=assignments.validate(command.assignedUserIds());
 
 		String statusId = normalizeStatus(command.statusId());
 		if (InspectionStatusIds.IN_PROGRESS.equals(statusId)
@@ -89,6 +96,7 @@ public class InspectionService {
 		if (!locations.isEmpty()) {
 			persistencePort.createInspectionDetails(inspectionId, command.siteId(), locations, userId);
 		}
+		assignments.synchronize(inspectionId,assignedUsers,userId);
 
 		return findById(inspectionId);
 	}
@@ -97,6 +105,7 @@ public class InspectionService {
 	public InspectionSummary update(String inspectionId, UpsertInspectionCommand command, String userId) {
 		InspectionSummary current = findById(inspectionId);
 		validateRequiredFields(command, true);
+		List<String> assignedUsers=assignments.validate(command.assignedUserIds());
 
 		if (!current.latestForSite() || InspectionStatusIds.CLOSED.equals(current.statusId())) {
 			throw new BusinessValidationException("Solo la inspección más reciente y no cerrada puede editarse");
@@ -117,8 +126,15 @@ public class InspectionService {
 		if (!current.siteId().equals(command.siteId())) {
 			persistencePort.updateInspectionRelationsSite(inspectionId, current.siteId(), command.siteId());
 		}
+		assignments.synchronize(inspectionId,assignedUsers,userId);
 		return findById(inspectionId);
 	}
+
+	private List<InspectionSummary> enrich(List<InspectionSummary> summaries){
+		if(summaries.isEmpty())return summaries;var byInspection=assignments.findIds(summaries.stream().map(InspectionSummary::id).toList());List<String> ids=byInspection.values().stream().flatMap(List::stream).distinct().toList();
+		if(ids.isEmpty())return summaries;var profiles=userDirectory.findProfiles(ids);return summaries.stream().map(summary->{List<AssignedInspectionUser> users=byInspection.getOrDefault(summary.id(),List.of()).stream().map(id->{var profile=profiles.get(id.toLowerCase(java.util.Locale.ROOT));return profile==null?new AssignedInspectionUser(id,null,null,false):new AssignedInspectionUser(id,profile.fullName(),profile.username(),profile.active());}).toList();return copy(summary,users);}).toList();
+	}
+	private InspectionSummary copy(InspectionSummary s,List<AssignedInspectionUser> users){return new InspectionSummary(s.id(),s.inspectionNumber(),s.previousInspectionNumber(),s.clientId(),s.clientName(),s.siteGroupId(),s.siteGroupName(),s.siteId(),s.siteName(),s.statusId(),s.statusName(),s.startDate(),s.endDate(),s.daysCount(),s.detailCount(),s.temperatureUnit(),s.photosRoute(),s.latestForSite(),s.editable(),s.deletable(),s.exportable(),s.uploadable(),s.openable(),users);}
 
 	@Transactional
 	public void deactivate(String inspectionId, String userId, HttpSession session) {

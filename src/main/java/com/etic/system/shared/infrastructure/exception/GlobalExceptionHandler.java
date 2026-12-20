@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
             }
         }
         else if(databaseUnavailable(ex)){status=HttpStatus.SERVICE_UNAVAILABLE;message="La base de datos no está disponible. Intenta nuevamente más tarde.";}
-        else if(ex instanceof org.springframework.web.client.ResourceAccessException){status=HttpStatus.SERVICE_UNAVAILABLE;message="El servicio requerido no está disponible. Intenta nuevamente más tarde.";}
+        else if(ex instanceof com.etic.system.userdirectory.application.UserDirectoryUnavailableException||ex instanceof org.springframework.web.client.ResourceAccessException){status=HttpStatus.SERVICE_UNAVAILABLE;message="License Control no está disponible. Intenta nuevamente más tarde.";}
         else if(ex instanceof java.time.format.DateTimeParseException||ex instanceof NumberFormatException){status=HttpStatus.BAD_REQUEST;message="Revisa el formato de los números, identificadores y fechas enviados.";}
         else if(ex instanceof EmptyResultDataAccessException){status=HttpStatus.NOT_FOUND;message="El registro solicitado no existe.";}
         else if(ex instanceof DataAccessResourceFailureException||ex instanceof TransientDataAccessResourceException||ex instanceof RecoverableDataAccessException){status=HttpStatus.SERVICE_UNAVAILABLE;message="La base de datos no está disponible. Intenta nuevamente más tarde.";}

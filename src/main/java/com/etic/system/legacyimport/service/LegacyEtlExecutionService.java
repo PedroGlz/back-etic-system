@@ -53,16 +53,19 @@ public class LegacyEtlExecutionService {
 	private final ProblemTransformService problems; private final ChronicHistoryTransformService chronicHistory; private final Path baseDirectory;
 	private final LegacyResultValidationService finalValidation;
 	private final TaskExecutor taskExecutor;
+	private final LegacyUserAssignmentService userAssignments;
 
 	public LegacyEtlExecutionService(LegacyImportJobRepository jobs,LegacyImportService imports,LegacyDatasetStore store,
 		LegacyBatchUpsertRepository batchRepository,LegacyImportProperties properties,TransactionTemplate transactions,ObjectMapper mapper,
 		CatalogTransformService catalogs,CustomerTransformService customers,SiteTransformService sites,LocationTransformService locations,
 		InspectionTransformService inspections,BaselineTransformService baselines,ProblemTransformService problems,
-		ChronicHistoryTransformService chronicHistory,LegacyResultValidationService finalValidation,StorageProperties storageProperties,TaskExecutor taskExecutor){
+		ChronicHistoryTransformService chronicHistory,LegacyResultValidationService finalValidation,StorageProperties storageProperties,TaskExecutor taskExecutor,
+		LegacyUserAssignmentService userAssignments){
 		this.jobs=jobs;this.imports=imports;this.store=store;this.batchRepository=batchRepository;this.properties=properties;this.transactions=transactions;this.mapper=mapper;
 		this.catalogs=catalogs;this.customers=customers;this.sites=sites;this.locations=locations;this.inspections=inspections;this.baselines=baselines;this.problems=problems;this.chronicHistory=chronicHistory;
 		this.finalValidation=finalValidation;
 		this.taskExecutor=taskExecutor;
+		this.userAssignments=userAssignments;
 		this.baseDirectory=storageProperties.basePath().resolve("legacy-imports").normalize();
 	}
 
@@ -105,7 +108,7 @@ public class LegacyEtlExecutionService {
 			phase(id,"CUSTOMERS",20,context,report,()->customers.transform(context));context.release("customers");
 			phase(id,"SITES",30,context,report,()->sites.transform(context));context.release("customerSites");
 			phase(id,"LOCATIONS",42,context,report,()->locations.transform(context));
-			phase(id,"INSPECTIONS",55,context,report,()->{inspections.transform(context);if(selection!=null){context.flushPending();applyHomologation(context,selection);}});context.releaseShared("groupByCustomer");
+			phase(id,"INSPECTIONS",55,context,report,()->{inspections.transform(context);context.flushPending();if(selection!=null)applyHomologation(context,selection);userAssignments.importAssignments(staged,job.createdBy(),report);});context.releaseShared("groupByCustomer");context.release("ccUsers");
 			phase(id,"BASELINES",68,context,report,()->baselines.transform(context));context.release("locationBaselines","locationBaselinePhotos","inspectionDetails");
 			phase(id,"PROBLEMS",82,context,report,()->problems.transform(context));context.release("problemPhotos","equipment","equipmentGroups","faults","locations");context.releaseShared("locationPaths");
 			phase(id,"CHRONIC_HISTORY",93,context,report,()->{chronicHistory.transform(context);if(selection!=null&&selection.moveLocationsToSite())applyRelatedSiteConsistency(selection);});context.releaseAll();

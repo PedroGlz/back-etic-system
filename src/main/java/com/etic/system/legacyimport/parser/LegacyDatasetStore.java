@@ -46,7 +46,7 @@ public class LegacyDatasetStore {
 				while (parser.nextToken() != JsonToken.END_OBJECT) {
 					String field = parser.currentName();
 					JsonToken value = parser.nextToken();
-					if (LegacyJsonContract.REQUIRED_DATASETS.contains(field)) writeDataset(parser, value, datasetPath(directory, field));
+					if (LegacyJsonContract.ALLOWED_DATASETS.contains(field)) writeDataset(parser, value, datasetPath(directory, field));
 					else parser.skipChildren();
 				}
 			}
@@ -91,7 +91,7 @@ public class LegacyDatasetStore {
 	}
 
 	public Path datasetPath(Path directory, String dataset) {
-		if (!LegacyJsonContract.REQUIRED_DATASETS.contains(dataset)) throw new IllegalArgumentException("Dataset no permitido");
+		if (!LegacyJsonContract.ALLOWED_DATASETS.contains(dataset)) throw new IllegalArgumentException("Dataset no permitido");
 		return directory.resolve(dataset + ".ndjson").normalize();
 	}
 

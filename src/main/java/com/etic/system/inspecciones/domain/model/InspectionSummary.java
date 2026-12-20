@@ -1,6 +1,7 @@
 package com.etic.system.inspecciones.domain.model;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record InspectionSummary(
 	String id,
@@ -25,6 +26,7 @@ public record InspectionSummary(
 	boolean deletable,
 	boolean exportable,
 	boolean uploadable,
-	boolean openable
+	boolean openable,
+	List<AssignedInspectionUser> assignedUsers
 ) {
 }

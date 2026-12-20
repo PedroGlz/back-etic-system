@@ -1,6 +1,7 @@
 package com.etic.system.inspecciones.application.command;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record UpsertInspectionCommand(
 	String clientId,
@@ -9,6 +10,7 @@ public record UpsertInspectionCommand(
 	String statusId,
 	String temperatureUnit,
 	LocalDateTime startDate,
-	LocalDateTime endDate
+	LocalDateTime endDate,
+	List<String> assignedUserIds
 ) {
 }

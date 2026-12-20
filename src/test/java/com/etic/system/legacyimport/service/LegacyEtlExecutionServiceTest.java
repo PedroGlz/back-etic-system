@@ -48,7 +48,7 @@ class LegacyEtlExecutionServiceTest {
 		LegacyEtlExecutionService service=new LegacyEtlExecutionService(jobs,imports,store,mock(LegacyBatchUpsertRepository.class),
 			new LegacyImportProperties(),transactions,new ObjectMapper(),mock(CatalogTransformService.class),mock(CustomerTransformService.class),
 			mock(SiteTransformService.class),mock(LocationTransformService.class),mock(InspectionTransformService.class),mock(BaselineTransformService.class),
-			mock(ProblemTransformService.class),mock(ChronicHistoryTransformService.class),mock(LegacyResultValidationService.class),storage,Runnable::run);
+			mock(ProblemTransformService.class),mock(ChronicHistoryTransformService.class),mock(LegacyResultValidationService.class),storage,Runnable::run,mock(LegacyUserAssignmentService.class));
 
 		assertThat(service.execute(id,user).importId()).isEqualTo(id);
 		assertThat(Files.readString(importsDirectory.resolve(id+"-report.md"))).contains("# Importación histórica ETIC","Fecha inicio","Fecha fin","Archivo origen: legacy.sql","## IDs omitidos","## Errores");
@@ -62,7 +62,7 @@ class LegacyEtlExecutionServiceTest {
 		Path staged=temporary.resolve("legacy-imports").resolve(id+"-datasets");Files.createDirectories(staged);
 		LegacyImportJobRepository jobs=mock(LegacyImportJobRepository.class);when(jobs.findById(id)).thenReturn(Optional.of(new LegacyImportJob(id,"legacy.sql",LegacyImportStatus.READY,"ANALYSIS",100,LocalDateTime.now(),null,null,user)));when(jobs.claimForExecution(id,user)).thenReturn(true,false);
 		LegacyDatasetStore store=mock(LegacyDatasetStore.class);when(store.isReady(staged)).thenReturn(true);TaskExecutor executor=mock(TaskExecutor.class);
-		LegacyEtlExecutionService service=new LegacyEtlExecutionService(jobs,mock(LegacyImportService.class),store,mock(LegacyBatchUpsertRepository.class),new LegacyImportProperties(),mock(TransactionTemplate.class),new ObjectMapper(),mock(CatalogTransformService.class),mock(CustomerTransformService.class),mock(SiteTransformService.class),mock(LocationTransformService.class),mock(InspectionTransformService.class),mock(BaselineTransformService.class),mock(ProblemTransformService.class),mock(ChronicHistoryTransformService.class),mock(LegacyResultValidationService.class),storage,executor);
+		LegacyEtlExecutionService service=new LegacyEtlExecutionService(jobs,mock(LegacyImportService.class),store,mock(LegacyBatchUpsertRepository.class),new LegacyImportProperties(),mock(TransactionTemplate.class),new ObjectMapper(),mock(CatalogTransformService.class),mock(CustomerTransformService.class),mock(SiteTransformService.class),mock(LocationTransformService.class),mock(InspectionTransformService.class),mock(BaselineTransformService.class),mock(ProblemTransformService.class),mock(ChronicHistoryTransformService.class),mock(LegacyResultValidationService.class),storage,executor,mock(LegacyUserAssignmentService.class));
 		service.start(id,user);
 		verify(executor).execute(any(Runnable.class));
 		assertThatThrownBy(()->service.start(id,user)).isInstanceOf(BusinessValidationException.class).hasMessageContaining("proceso");

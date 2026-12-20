@@ -391,7 +391,8 @@ public class MySqlInspectionPersistenceAdapter implements InspectionPersistenceP
 			rs.getBoolean("deletable"),
 			rs.getBoolean("exportable"),
 			rs.getBoolean("uploadable"),
-			rs.getBoolean("openable")
+			rs.getBoolean("openable"),
+			java.util.List.of()
 		);
 	}
 
