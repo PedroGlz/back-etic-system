@@ -122,11 +122,10 @@ public class InspectionController {
 	public InspectionExportResponse export(
 		@PathVariable String inspectionId,
 		@RequestParam String fileName,
-		@RequestParam String siteId,
-		@RequestParam(defaultValue="ANDROID") InspectionPackageService.PackageTarget target
+		@RequestParam String siteId
 	) {
 		InspectionPackageService.ExportedInspectionPackage exportedInspectionPackage =
-			inspectionPackageService.exportInspection(inspectionId, siteId, fileName,target);
+			inspectionPackageService.exportInspection(inspectionId, siteId, fileName);
 		return new InspectionExportResponse(
 			200,
 			exportedInspectionPackage.fileName(),
@@ -148,10 +147,9 @@ public class InspectionController {
 	@PostMapping(value = "/{inspectionId}/importar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public InspectionImportResponse importResult(
 		@PathVariable String inspectionId,
-		@RequestParam("bd_inspeccion") MultipartFile file,
-		HttpSession session
+		@RequestParam("bd_inspeccion") MultipartFile file
 	) {
-		InspectionPackageService.ImportInspectionResult result = inspectionPackageService.importInspectionResult(inspectionId, file,userId(session));
+		InspectionPackageService.ImportInspectionResult result = inspectionPackageService.importInspectionResult(inspectionId, file);
 		return new InspectionImportResponse(200, result.processedFiles(), result.paths());
 	}
 

@@ -2,7 +2,6 @@ package com.etic.system.inspecciones.application.service;
 
 import com.etic.system.config.StorageProperties;
 import com.etic.system.shared.domain.exception.BusinessValidationException;
-import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,9 +23,8 @@ import static org.mockito.Mockito.*;
 
 class InspectionPackageServiceContractTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final InspectionUserAssignmentRepository assignments = mock(InspectionUserAssignmentRepository.class);
     private final InspectionPackageService service = new InspectionPackageService(
-        jdbc, null, new ObjectMapper(), null, new StorageProperties(), assignments);
+        jdbc, null, new ObjectMapper(), null, new StorageProperties());
 
     private Object meta(List<String> columns) throws Exception {
         var type = Class.forName(InspectionPackageService.class.getName() + "$TableMeta");
@@ -123,7 +121,7 @@ class InspectionPackageServiceContractTest {
         StorageProperties storage=new StorageProperties();
         storage.setPath(temporary.toString());
         InspectionPackageService exportService=new InspectionPackageService(
-            exportJdbc,null,new ObjectMapper(),templates,storage,mock(InspectionUserAssignmentRepository.class));
+            exportJdbc,null,new ObjectMapper(),templates,storage);
 
         when(exportJdbc.queryForObject(anyString(),eq(Integer.class),anyString())).thenAnswer(invocation ->
             List.of("export_table_scope","catalogo","inspecciones","sitios","clientes","grupos_sitios","problemas")
@@ -172,6 +170,12 @@ class InspectionPackageServiceContractTest {
         Map<?,?> problem=(Map<?,?>)((List<?>)problems.get("rows")).getFirst();
 
         assertEquals("inspection_export",manifest.get("package_type"));
+        assertEquals(1,manifest.get("format_version"));
+        assertEquals(2,manifest.get("schema_version"));
+        assertEquals("etic-kotlin",manifest.get("target_system"));
+        assertFalse(entries.containsKey("administrative/inspeccion_usuarios.json"));
+        assertFalse(((List<?>)manifest.get("files")).contains("administrative/inspeccion_usuarios.json"));
+        assertFalse(checksums.containsKey("administrative/inspeccion_usuarios.json"));
         assertFalse(entries.containsKey("globals/usuarios.json"));
         assertFalse(((List<?>)manifest.get("files")).contains("globals/usuarios.json"));
         assertFalse(checksums.containsKey("globals/usuarios.json"));
@@ -367,7 +371,7 @@ class InspectionPackageServiceContractTest {
                 });
                 return statement;
             });
-            service = new InspectionPackageService(jdbc, client, mapper, null, new StorageProperties(),mock(InspectionUserAssignmentRepository.class));
+            service = new InspectionPackageService(jdbc, client, mapper, null, new StorageProperties());
         }
 
         String pk(String table) { return table.equals("datos_reporte") ? "Id_Datos_Reporte" : "Id_Ubicacion"; }

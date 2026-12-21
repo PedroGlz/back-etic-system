@@ -5,7 +5,6 @@ import com.etic.system.reportes.plantillas.application.ReportTemplateService;
 import com.etic.system.shared.domain.exception.BusinessValidationException;
 import com.etic.system.shared.domain.exception.ResourceNotFoundException;
 import com.etic.system.shared.util.DateValueNormalizer;
-import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.ss.usermodel.Cell;
@@ -68,8 +67,6 @@ public class InspectionPackageService {
 		"context/ubicaciones.json",
 		"context/sitio_contactos.json"
 	);
-	private static final String ADMIN_ASSIGNMENTS_PATH = "administrative/inspeccion_usuarios.json";
-	private static final Set<String> ADMIN_CONTEXT_PATHS = Set.of("context/sitios.json","context/clientes.json","context/grupos_sitios.json");
 	private static final Set<String> DELETE_ENABLED_PATHS = Set.of(
 		"inspection/inspecciones_det.json",
 		"context/ubicaciones.json"
@@ -97,29 +94,22 @@ public class InspectionPackageService {
 	private final ObjectMapper objectMapper;
 	private final ReportTemplateService reportTemplateService;
 	private final Path exportsDirectory;
-	private final InspectionUserAssignmentRepository userAssignments;
 
 	public InspectionPackageService(
 		JdbcTemplate jdbcTemplate,
 		JdbcClient jdbcClient,
 		ObjectMapper objectMapper,
 		ReportTemplateService reportTemplateService,
-		StorageProperties storageProperties,
-		InspectionUserAssignmentRepository userAssignments
+		StorageProperties storageProperties
 	) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.jdbcClient = jdbcClient;
 		this.objectMapper = objectMapper;
 		this.reportTemplateService = reportTemplateService;
 		this.exportsDirectory = storageProperties.basePath().resolve("inspecciones").resolve("exportaciones").normalize();
-		this.userAssignments = userAssignments;
 	}
 
 	public ExportedInspectionPackage exportInspection(String inspectionId, String siteId, String fileName) {
-		return exportInspection(inspectionId,siteId,fileName,PackageTarget.ANDROID);
-	}
-
-	public ExportedInspectionPackage exportInspection(String inspectionId, String siteId, String fileName, PackageTarget target) {
 		String safeFileName = sanitizeExportFileName(fileName);
 		ensureExportsDirectory();
 		Path exportPath = exportsDirectory.resolve(safeFileName).normalize();
@@ -237,10 +227,6 @@ public class InspectionPackageService {
 		entries.put("context/sitios.json", jsonBytes(payload("sitios", "CONTEXT", Map.of("Id_Sitio", siteId), List.of(selectedSite), List.of())));
 		entries.put("context/clientes.json", jsonBytes(payload("clientes", "CONTEXT", Map.of("Id_Cliente", clientId), List.of(selectedClient), List.of())));
 		entries.put("context/grupos_sitios.json", jsonBytes(payload("grupos_sitios", "CONTEXT", Map.of("Id_Grupo_Sitios", siteGroupId), List.of(selectedSiteGroup), List.of())));
-		if(target==PackageTarget.ADMINISTRATIVE){
-			List<Map<String,Object>> rows=userAssignments.findAssignments(inspectionId).stream().map(value->Map.<String,Object>of("Id_Inspeccion",inspectionId,"Id_User",value.idUser(),"Origen",value.origin())).toList();
-			entries.put(ADMIN_ASSIGNMENTS_PATH,jsonBytes(payload("inspeccion_usuarios","ADMINISTRATIVE",Map.of("Id_Inspeccion",inspectionId),rows,List.of())));
-		}
 
 		for (Path templatePath : reportTemplateService.filesForExport()) {
 			try {
@@ -251,12 +237,11 @@ public class InspectionPackageService {
 		}
 
 		Map<String, Object> manifest = new LinkedHashMap<>();
-		manifest.put("package_type", target==PackageTarget.ADMINISTRATIVE?"inspection_administrative":"inspection_export");
+		manifest.put("package_type", "inspection_export");
 		manifest.put("format_version", 1);
-		manifest.put("schema_version", target==PackageTarget.ADMINISTRATIVE?3:2);
+		manifest.put("schema_version", 2);
 		manifest.put("source_system", "etic-springboot");
-		manifest.put("target_system", target==PackageTarget.ADMINISTRATIVE?"etic-online":"etic-kotlin");
-		if(target==PackageTarget.ADMINISTRATIVE)manifest.put("delta_mode",UPSERT);
+		manifest.put("target_system", "etic-kotlin");
 		manifest.put("exported_at", Instant.now().toString());
 		manifest.put("file_name", safeFileName);
 		Map<String, Object> manifestInspection = new LinkedHashMap<>();
@@ -302,11 +287,6 @@ public class InspectionPackageService {
 
 	@Transactional
 	public ImportInspectionResult importInspectionResult(String expectedInspectionId, MultipartFile file) {
-		return importInspectionResult(expectedInspectionId,file,null);
-	}
-
-	@Transactional
-	public ImportInspectionResult importInspectionResult(String expectedInspectionId, MultipartFile file,String actor) {
 		if (file == null || file.isEmpty()) {
 			throw new BusinessValidationException("Selecciona un paquete ZIP válido para importar");
 		}
@@ -320,12 +300,9 @@ public class InspectionPackageService {
 		Map<String, String> checksums = parseJsonRequired(zipEntries, "checksums.json");
 
 		String packageType = asString(manifest.get("package_type"));
-		boolean administrative="inspection_administrative".equals(packageType);
-		if (!"inspection_result".equals(packageType)&&!administrative) {
+		if (!"inspection_result".equals(packageType)) {
 			throw new BusinessValidationException("El paquete seleccionado no corresponde a un resultado de inspección");
 		}
-		if(administrative&&(!Integer.valueOf(1).equals(manifest.get("format_version"))||!Integer.valueOf(3).equals(manifest.get("schema_version"))))
-			throw new BusinessValidationException("La versión del paquete administrativo no es compatible");
 		validateInspectionIdentity(manifest, expectedInspectionId);
         String expectedSiteId = asString(singleRow("SELECT Id_Sitio FROM inspecciones WHERE Id_Inspeccion = ?", expectedInspectionId).get("Id_Sitio"));
         if (expectedSiteId == null || expectedSiteId.isBlank()) {
@@ -349,17 +326,11 @@ public class InspectionPackageService {
 		List<String> configuredGlobalTables = configuredGlobalExportTables();
 		Map<String, TableMeta> tableMetadata = new HashMap<>();
 		for (String path : filesInManifest) {
-			boolean regularPath=isAllowedImportPath(path,configuredGlobalTables)||(administrative&&ADMIN_CONTEXT_PATHS.contains(path));
-			if (!(administrative&&ADMIN_ASSIGNMENTS_PATH.equals(path))&&!regularPath) {
+			if (!isAllowedImportPath(path, configuredGlobalTables)) {
 				throw new BusinessValidationException("El paquete contiene un archivo no permitido: " + path);
 			}
-			if(administrative&&!ADMIN_ASSIGNMENTS_PATH.equals(path))continue;
 			if (isTemplatePath(path)) {
 				continue;
-			}
-			if(ADMIN_ASSIGNMENTS_PATH.equals(path)){
-				importAdministrativeAssignments(parseJsonRequired(zipEntries,path),expectedInspectionId,actor);
-				processedPaths.add(path);continue;
 			}
 			Map<String, Object> payload = parseJsonRequired(zipEntries, path);
 			String tableName = asString(payload.get("table"));
@@ -382,14 +353,6 @@ public class InspectionPackageService {
 		return new ImportInspectionResult(processedPaths.size(), processedPaths);
 	}
 
-	@SuppressWarnings("unchecked")
-	private void importAdministrativeAssignments(Map<String,Object> payload,String inspectionId,String actor){
-		if(!"inspeccion_usuarios".equals(asString(payload.get("table"))))throw new BusinessValidationException("El archivo administrativo no declara la tabla inspeccion_usuarios");
-		Object rawRows=payload.get("rows");if(!(rawRows instanceof List<?> rows))throw new BusinessValidationException("El archivo administrativo no contiene una lista de asignaciones");
-		Map<String,InspectionUserAssignmentRepository.UserAssignment> unique=new LinkedHashMap<>();
-		for(Object raw:rows){if(!(raw instanceof Map<?,?> row))throw new BusinessValidationException("El archivo administrativo contiene una asignación inválida");String user=asString(row.get("Id_User"));String origin=asString(row.get("Origen"));if(user==null||user.isBlank()||user.length()>36||(!"MANUAL".equals(origin)&&!"LEGACY".equals(origin)))throw new BusinessValidationException("El archivo administrativo contiene una asignación inválida");unique.putIfAbsent(user.toLowerCase(Locale.ROOT),new InspectionUserAssignmentRepository.UserAssignment(user,origin));}
-		userAssignments.insertImported(inspectionId,unique.values(),actor);
-	}
 
 	public Resource generateProblemsReport(String inspectionId, String startDate, String endDate) {
 		Map<String, Object> inspection = singleRow(
@@ -1104,5 +1067,4 @@ public class InspectionPackageService {
 
 	public record ImportInspectionResult(int processedFiles, List<String> paths) {
 	}
-	public enum PackageTarget { ANDROID, ADMINISTRATIVE }
 }
