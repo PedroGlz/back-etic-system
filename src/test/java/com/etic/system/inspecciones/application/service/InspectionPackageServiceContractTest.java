@@ -2,6 +2,7 @@ package com.etic.system.inspecciones.application.service;
 
 import com.etic.system.config.StorageProperties;
 import com.etic.system.shared.domain.exception.BusinessValidationException;
+import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,8 +24,9 @@ import static org.mockito.Mockito.*;
 
 class InspectionPackageServiceContractTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final InspectionUserAssignmentRepository assignments = mock(InspectionUserAssignmentRepository.class);
     private final InspectionPackageService service = new InspectionPackageService(
-        jdbc, null, new ObjectMapper(), null, new StorageProperties());
+        jdbc, null, new ObjectMapper(), null, new StorageProperties(), assignments);
 
     private Object meta(List<String> columns) throws Exception {
         var type = Class.forName(InspectionPackageService.class.getName() + "$TableMeta");
@@ -121,7 +123,7 @@ class InspectionPackageServiceContractTest {
         StorageProperties storage=new StorageProperties();
         storage.setPath(temporary.toString());
         InspectionPackageService exportService=new InspectionPackageService(
-            exportJdbc,null,new ObjectMapper(),templates,storage);
+            exportJdbc,null,new ObjectMapper(),templates,storage,mock(InspectionUserAssignmentRepository.class));
 
         when(exportJdbc.queryForObject(anyString(),eq(Integer.class),anyString())).thenAnswer(invocation ->
             List.of("export_table_scope","catalogo","inspecciones","sitios","clientes","grupos_sitios","problemas")
@@ -365,7 +367,7 @@ class InspectionPackageServiceContractTest {
                 });
                 return statement;
             });
-            service = new InspectionPackageService(jdbc, client, mapper, null, new StorageProperties());
+            service = new InspectionPackageService(jdbc, client, mapper, null, new StorageProperties(),mock(InspectionUserAssignmentRepository.class));
         }
 
         String pk(String table) { return table.equals("datos_reporte") ? "Id_Datos_Reporte" : "Id_Ubicacion"; }
