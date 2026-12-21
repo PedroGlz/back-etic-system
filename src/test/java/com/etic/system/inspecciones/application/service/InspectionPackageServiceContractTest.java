@@ -177,9 +177,9 @@ class InspectionPackageServiceContractTest {
         assertEquals(1,manifest.get("format_version"));
         assertEquals(2,manifest.get("schema_version"));
         assertEquals("etic-kotlin",manifest.get("target_system"));
-        assertTrue(entries.containsKey("administrative/inspeccion_usuarios.json"));
-        assertTrue(((List<?>)manifest.get("files")).contains("administrative/inspeccion_usuarios.json"));
-        assertTrue(checksums.containsKey("administrative/inspeccion_usuarios.json"));
+        assertTrue(entries.containsKey("inspection/inspeccion_usuarios.json"));
+        assertTrue(((List<?>)manifest.get("files")).contains("inspection/inspeccion_usuarios.json"));
+        assertTrue(checksums.containsKey("inspection/inspeccion_usuarios.json"));
         assertFalse(entries.containsKey("globals/usuarios.json"));
         assertFalse(((List<?>)manifest.get("files")).contains("globals/usuarios.json"));
         assertFalse(checksums.containsKey("globals/usuarios.json"));

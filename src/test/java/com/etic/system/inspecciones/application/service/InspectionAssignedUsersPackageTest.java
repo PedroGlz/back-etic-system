@@ -16,6 +16,13 @@ import static org.mockito.Mockito.*;
 
 class InspectionAssignedUsersPackageTest {
     @Test
+    void usesExistingInspectionDirectoryForAssignedUsersPayload() {
+        assertEquals(
+            "inspection/inspeccion_usuarios.json",
+            ReflectionTestUtils.getField(InspectionPackageService.class,"ASSIGNED_USERS_PATH"));
+    }
+
+    @Test
     void createsAdministrativeRowsWithBatchResolvedNames() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         var repository=mock(InspectionUserAssignmentRepository.class);

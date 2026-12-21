@@ -59,7 +59,7 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class InspectionPackageService {
 	private static final String VISUAL_INSPECTION_TYPE_ID = "0D32B333-76C3-11D3-82BF-00104BC75DC2";
-	private static final String ASSIGNED_USERS_PATH = "administrative/inspeccion_usuarios.json";
+	private static final String ASSIGNED_USERS_PATH = "inspection/inspeccion_usuarios.json";
 
 	private static final Set<String> ALLOWED_IMPORT_PATHS = Set.of(
 		"inspection/inspecciones.json",
