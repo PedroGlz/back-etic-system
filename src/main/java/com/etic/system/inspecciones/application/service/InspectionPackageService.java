@@ -5,6 +5,9 @@ import com.etic.system.reportes.plantillas.application.ReportTemplateService;
 import com.etic.system.shared.domain.exception.BusinessValidationException;
 import com.etic.system.shared.domain.exception.ResourceNotFoundException;
 import com.etic.system.shared.util.DateValueNormalizer;
+import com.etic.system.inspecciones.usuarios.InspectionUserAssignmentRepository;
+import com.etic.system.userdirectory.application.UserDirectoryPort;
+import com.etic.system.userdirectory.application.UserDirectoryUnavailableException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.ss.usermodel.Cell;
@@ -56,6 +59,7 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class InspectionPackageService {
 	private static final String VISUAL_INSPECTION_TYPE_ID = "0D32B333-76C3-11D3-82BF-00104BC75DC2";
+	private static final String ASSIGNED_USERS_PATH = "administrative/inspeccion_usuarios.json";
 
 	private static final Set<String> ALLOWED_IMPORT_PATHS = Set.of(
 		"inspection/inspecciones.json",
@@ -94,19 +98,25 @@ public class InspectionPackageService {
 	private final ObjectMapper objectMapper;
 	private final ReportTemplateService reportTemplateService;
 	private final Path exportsDirectory;
+	private final InspectionUserAssignmentRepository userAssignments;
+	private final UserDirectoryPort userDirectory;
 
 	public InspectionPackageService(
 		JdbcTemplate jdbcTemplate,
 		JdbcClient jdbcClient,
 		ObjectMapper objectMapper,
 		ReportTemplateService reportTemplateService,
-		StorageProperties storageProperties
+		StorageProperties storageProperties,
+		InspectionUserAssignmentRepository userAssignments,
+		UserDirectoryPort userDirectory
 	) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.jdbcClient = jdbcClient;
 		this.objectMapper = objectMapper;
 		this.reportTemplateService = reportTemplateService;
 		this.exportsDirectory = storageProperties.basePath().resolve("inspecciones").resolve("exportaciones").normalize();
+		this.userAssignments = userAssignments;
+		this.userDirectory = userDirectory;
 	}
 
 	public ExportedInspectionPackage exportInspection(String inspectionId, String siteId, String fileName) {
@@ -228,6 +238,8 @@ public class InspectionPackageService {
 		entries.put("context/clientes.json", jsonBytes(payload("clientes", "CONTEXT", Map.of("Id_Cliente", clientId), List.of(selectedClient), List.of())));
 		entries.put("context/grupos_sitios.json", jsonBytes(payload("grupos_sitios", "CONTEXT", Map.of("Id_Grupo_Sitios", siteGroupId), List.of(selectedSiteGroup), List.of())));
 
+		entries.put(ASSIGNED_USERS_PATH,jsonBytes(assignedUsersPayload(siteId)));
+
 		for (Path templatePath : reportTemplateService.filesForExport()) {
 			try {
 				entries.put("templates/" + templatePath.getFileName(), Files.readAllBytes(templatePath));
@@ -273,6 +285,19 @@ public class InspectionPackageService {
 		}
 
 		return new ExportedInspectionPackage(safeFileName, exportPath.toAbsolutePath().toString());
+	}
+
+	private Map<String,Object> assignedUsersPayload(String siteId){
+		List<String> inspectionIds=jdbcTemplate.queryForList("SELECT Id_Inspeccion FROM inspecciones WHERE Id_Sitio = ?",String.class,siteId);
+		List<InspectionUserAssignmentRepository.UserAssignment> assignments=userAssignments.findAssignmentsByInspectionIds(inspectionIds);
+		Map<String,UserDirectoryPort.UserProfile> profiles=Map.of();
+		List<String> userIds=assignments.stream().map(InspectionUserAssignmentRepository.UserAssignment::userId).distinct().toList();
+		if(!userIds.isEmpty()){
+			try{profiles=Objects.requireNonNullElse(userDirectory.findProfiles(userIds),Map.of());}catch(UserDirectoryUnavailableException ignored){}
+		}
+		Map<String,UserDirectoryPort.UserProfile> resolvedProfiles=profiles;
+		List<Map<String,Object>> rows=assignments.stream().map(assignment->{Map<String,Object> row=new LinkedHashMap<>();row.put("Id_Inspeccion",assignment.inspectionId());row.put("Id_User",assignment.userId());UserDirectoryPort.UserProfile profile=resolvedProfiles.get(assignment.userId().toLowerCase(Locale.ROOT));row.put("Nombre_Completo",profile==null?null:profile.fullName());row.put("Origen",assignment.origin());return row;}).toList();
+		return payload("inspeccion_usuarios","ADMINISTRATIVE_DISPLAY_ONLY",Map.of("Id_Sitio",siteId),rows,List.of());
 	}
 
 	public Resource exportResource(String fileName) {
